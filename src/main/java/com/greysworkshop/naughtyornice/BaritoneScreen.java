@@ -3137,7 +3137,7 @@ public class BaritoneScreen extends Screen {
 				relayout();
 			};
 			jobStepField.onEnter(add); pill(x + w - 98, fy, 88, 18, "Add step", Look.PRIMARY, add);
-			cy += 56 + selected.steps.size() * 22;
+			cy += 96 + selected.steps.size() * 22;
 		}
 		return cy + 4;
 	}
@@ -3149,7 +3149,8 @@ public class BaritoneScreen extends Screen {
 		y += 36 + plans.size() * 22;
 		BaritoneJobs.Plan selected = BaritoneJobs.plan(selectedJobId);
 		if (selected == null) { context.drawText(textRenderer, "Choose a saved job to add and arrange its steps.", x + 4, y, MUTED, false); return; }
-		context.drawText(textRenderer, selected.name + " · " + selected.steps.size() + " steps", x + 4, y, TEXT, false); y += 14;
+		y += 54;
+		context.drawText(textRenderer, "Steps for " + fit(selected.name, w - 100), x + 4, y, TEXT, false); y += 14;
 		for (int i = 0; i < selected.steps.size(); i++) {
 			BaritoneJobs.Step step = selected.steps.get(i);
 			context.drawText(textRenderer, (i + 1) + ".", x + 8, y, MUTED, false);
@@ -3164,8 +3165,8 @@ public class BaritoneScreen extends Screen {
 		if (BaritoneJobs.active()) {
 			String running = "Running " + BaritoneJobs.activeName() + " · step " + (BaritoneJobs.currentStep() + 1) + "/" + BaritoneJobs.stepCount();
 			context.drawText(textRenderer, fit(running, w - 8), x + 4, y + 6, GOOD, false);
-			context.drawText(textRenderer, fit(BaritoneJobs.status(), w - 8), x + 4, y + 18, MUTED, false);
 		}
+		if (!BaritoneJobs.status().isBlank()) context.drawText(textRenderer, fit(BaritoneJobs.status(), w - 8), x + 4, y + 18, MUTED, false);
 	}
 
 	private void initCommands(int x, int y) {
