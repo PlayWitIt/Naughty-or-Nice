@@ -55,7 +55,7 @@ import java.util.function.Supplier;
  */
 public class BaritoneScreen extends Screen {
 	private enum Page {
-		GO("Go"), MINE("Mine"), FOLLOW("Follow"), ROAM("Roam"), TOOLS("Tools"), SETTINGS("Settings"), COMMANDS("Commands");
+		GO("Go"), MINE("Mine"), FOLLOW("Follow"), ROAM("Roam"), TOOLS("Tools"), JOBS("Jobs"), SETTINGS("Settings"), COMMANDS("Commands");
 
 		final String label;
 
@@ -167,7 +167,8 @@ public class BaritoneScreen extends Screen {
 	private String watchProcess, watchFailed;
 
 	/** Commands: the search, the one picked, what to add after it, and what Baritone suggests for that. */
-	private Field commandSearch, argsField;
+	private Field commandSearch, argsField, jobNameField, jobStepField;
+	private static String selectedJobId;
 	private static String pickedCommand;
 	private List<BaritoneBridge.Command> commands = List.of();
 	private String suggestedFor;
@@ -587,6 +588,7 @@ public class BaritoneScreen extends Screen {
 			case FOLLOW -> initFollow(x, TOP);
 			case ROAM -> pageHeight = initRoam(x, y) - y;
 			case TOOLS -> pageHeight = initTools(x, y) - y;
+			case JOBS -> pageHeight = initJobs(x, y) - y;
 			case SETTINGS -> initSettings(x, TOP);
 			case COMMANDS -> initCommands(x, TOP);
 		}
@@ -620,6 +622,7 @@ public class BaritoneScreen extends Screen {
 			case FOLLOW -> net.minecraft.item.Items.LEAD;
 			case ROAM -> net.minecraft.item.Items.RAIL;
 			case TOOLS -> net.minecraft.item.Items.CRAFTING_TABLE;
+			case JOBS -> net.minecraft.item.Items.WRITABLE_BOOK;
 			case SETTINGS -> net.minecraft.item.Items.COMPARATOR;
 			case COMMANDS -> net.minecraft.item.Items.COMMAND_BLOCK;
 		});
@@ -680,6 +683,7 @@ public class BaritoneScreen extends Screen {
 			case FOLLOW -> "Follow a player or any kind of mob";
 			case ROAM -> "Ride the highways, or follow the trail of old chunks someone left";
 			case TOOLS -> "Find a block, tunnel, surface, explore, farm, clear or fill an area, build, download";
+			case JOBS -> "Save multi-step Baritone jobs and track progress";
 			case SETTINGS -> "Every Baritone setting in plain words, and presets";
 			case COMMANDS -> "Every Baritone command, for anything that isn't a button";
 		};
@@ -745,6 +749,7 @@ public class BaritoneScreen extends Screen {
 		SmartTravel.stop();
 		TrailFollow.stop(null);
 		MineJob.stopped();
+		BaritoneJobs.cancel();
 		run("stop", "Stopped");
 		relayout();
 	}
@@ -3101,6 +3106,68 @@ public class BaritoneScreen extends Screen {
 
 	// ---- Commands ----
 
+	private int initJobs(int x, int y) {
+		int w = contentW();
+		card(x, y, w, 54, "Create a job", "A job runs saved Baritone commands in order.");
+		int rowY = y + 27;
+		jobNameField = field(x + 10, rowY, Math.max(120, w - 120), "Job name", jobNameField, "");
+		pill(x + w - 98, rowY, 88, 18, "New job", Look.PRIMARY, () -> {
+			BaritoneJobs.Plan created = BaritoneJobs.create(jobNameField.getText().strip());
+			selectedJobId = created.id; say("Created " + created.name, OK); relayout();
+		});
+		int cy = y + 66;
+		for (BaritoneJobs.Plan plan : BaritoneJobs.plans()) {
+			String id = plan.id;
+			pill(x, cy, Math.max(100, w - 190), 18, fit(plan.name, w - 205), id.equals(selectedJobId) ? Look.PICKED : Look.SOFT, () -> { selectedJobId = id; relayout(); });
+			pill(x + w - 184, cy, 78, 18, "Run", Look.PRIMARY, () -> {
+				if (BaritoneJobs.start(client, id)) say("Started " + BaritoneJobs.activeName(), OK); else say(BaritoneJobs.status(), WARN);
+			});
+			pill(x + w - 98, cy, 88, 18, "Delete", Look.DANGER, () -> { BaritoneJobs.delete(id); if (id.equals(selectedJobId)) selectedJobId = null; relayout(); });
+			cy += 22;
+		}
+		BaritoneJobs.Plan selected = BaritoneJobs.plan(selectedJobId);
+		if (selected != null) {
+			cy += 4; card(x, cy, w, 48, "Add a step", "Only commands Baritone recognizes can be saved.");
+			int fy = cy + 27;
+			jobStepField = field(x + 10, fy, Math.max(120, w - 120), "e.g. mine diamond_ore", jobStepField, "");
+			String id = selected.id;
+			Runnable add = () -> {
+				if (BaritoneJobs.addStep(id, jobStepField.getText(), null)) { jobStepField.setText(""); say("Step added", OK); }
+				else say("That command isn't available or can't be saved", WARN);
+				relayout();
+			};
+			jobStepField.onEnter(add); pill(x + w - 98, fy, 88, 18, "Add step", Look.PRIMARY, add);
+			cy += 56 + selected.steps.size() * 22;
+		}
+		return cy + 4;
+	}
+
+	private void renderJobs(DrawContext context, int mouseX, int mouseY) {
+		int x = contentX(), w = contentW(), y = TOP + 34 - pageScroll;
+		List<BaritoneJobs.Plan> plans = BaritoneJobs.plans();
+		context.drawText(textRenderer, plans.size() + (plans.size() == 1 ? " saved job" : " saved jobs"), x + 2, y, MUTED, false);
+		y += 76 + plans.size() * 22;
+		BaritoneJobs.Plan selected = BaritoneJobs.plan(selectedJobId);
+		if (selected == null) { context.drawText(textRenderer, "Choose a saved job to add and arrange its steps.", x + 4, y, MUTED, false); return; }
+		context.drawText(textRenderer, selected.name + " · " + selected.steps.size() + " steps", x + 4, y, TEXT, false); y += 14;
+		for (int i = 0; i < selected.steps.size(); i++) {
+			BaritoneJobs.Step step = selected.steps.get(i);
+			context.drawText(textRenderer, (i + 1) + ".", x + 8, y, MUTED, false);
+			context.drawText(textRenderer, fit(step.label, w - 150), x + 28, y, TEXT, false);
+			final int index = i;
+			hits.add(new Hit(x + w - 112, y - 3, x + w - 88, y + 13, () -> { BaritoneJobs.moveStep(selected.id, index, -1); relayout(); }, null, false, "Move this step up"));
+			hits.add(new Hit(x + w - 84, y - 3, x + w - 60, y + 13, () -> { BaritoneJobs.moveStep(selected.id, index, 1); relayout(); }, null, false, "Move this step down"));
+			hits.add(new Hit(x + w - 54, y - 3, x + w - 4, y + 13, () -> { BaritoneJobs.removeStep(selected.id, index); relayout(); }, null, false, "Remove this step"));
+			context.drawText(textRenderer, "↑", x + w - 108, y, LINK, false); context.drawText(textRenderer, "↓", x + w - 80, y, LINK, false);
+			context.drawText(textRenderer, "Remove", x + w - 52, y, BAD, false); y += 22;
+		}
+		if (BaritoneJobs.active()) {
+			String running = "Running " + BaritoneJobs.activeName() + " · step " + (BaritoneJobs.currentStep() + 1) + "/" + BaritoneJobs.stepCount();
+			context.drawText(textRenderer, fit(running, w - 8), x + 4, y + 6, GOOD, false);
+			context.drawText(textRenderer, fit(BaritoneJobs.status(), w - 8), x + 4, y + 18, MUTED, false);
+		}
+	}
+
 	private void initCommands(int x, int y) {
 		commands = BaritoneBridge.commands();
 		int w = contentW();
@@ -3862,6 +3929,7 @@ public class BaritoneScreen extends Screen {
 			}
 			case SETTINGS -> renderSettings(context, mx, my);
 			case COMMANDS -> renderCommands(context, mx, my);
+			case JOBS -> renderJobs(context, mx, my);
 			case ROAM -> drawRoam(context);
 			case TOOLS -> {}
 		}
@@ -3871,7 +3939,7 @@ public class BaritoneScreen extends Screen {
 			roundedBorder(context, f.getX() - 5, f.getY() - 4, f.getWidth() + 10, 18, FIELD, f.isFocused() ? LINK : INPUT_BORDER);
 		}
 		context.disableScissor();
-		if (page == Page.ROAM || page == Page.TOOLS) {
+		if (page == Page.ROAM || page == Page.TOOLS || page == Page.JOBS) {
 			int max = Math.max(0, pageHeight - (pageBottom() - TOP));
 			scrollbar(context, contentX() + contentW() + 4, TOP, pageBottom(), pageHeight, pageScroll, max);
 		}
@@ -4262,7 +4330,7 @@ public class BaritoneScreen extends Screen {
 			overlay.scroll(verticalAmount);
 			return true;
 		}
-		if (page == Page.ROAM || page == Page.TOOLS) {
+		if (page == Page.ROAM || page == Page.TOOLS || page == Page.JOBS) {
 			int max = Math.max(0, pageHeight - (pageBottom() - TOP));
 			int next = (int) Math.max(0, Math.min(max, pageScroll - verticalAmount * 20));
 			if (next != pageScroll) {
@@ -4333,7 +4401,7 @@ public class BaritoneScreen extends Screen {
 				swallowChar = true;
 				return true;
 			}
-			if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_7) {
+			if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_8) {
 				showPage(Page.values()[key - GLFW.GLFW_KEY_1]);
 				return true;
 			}
@@ -4371,7 +4439,7 @@ public class BaritoneScreen extends Screen {
 		}
 		boolean typing = getFocused() instanceof TextFieldWidget tf && tf.isFocused();
 		// "/" and the page numbers are keys, not letters, when nothing's being typed in.
-		if (!typing && overlay == null && (input.codepoint() == '/' || input.codepoint() >= '1' && input.codepoint() <= '7')) return true;
+		if (!typing && overlay == null && (input.codepoint() == '/' || input.codepoint() >= '1' && input.codepoint() <= '8')) return true;
 		return super.charTyped(input);
 	}
 
@@ -4382,7 +4450,7 @@ public class BaritoneScreen extends Screen {
 		return suggestions;
 	}
 
-	/** Shows a page (0 Go, 1 Mine, 2 Follow, 3 Roam, 4 Tools, 5 Settings, 6 Commands). */
+	/** Shows one of the Baritone pages by index. */
 	public void testPage(int index) {
 		page = Page.values()[index];
 		pageScroll = 0;
