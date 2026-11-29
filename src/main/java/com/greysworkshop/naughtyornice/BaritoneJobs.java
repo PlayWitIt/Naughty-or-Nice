@@ -194,6 +194,7 @@ public final class BaritoneJobs {
 	}
 
 	public static void cancel() {
+		if (activePlanId != null) BaritoneBridge.run("stop");
 		activePlanId = null;
 		stepIndex = 0;
 		sawWork = false;
