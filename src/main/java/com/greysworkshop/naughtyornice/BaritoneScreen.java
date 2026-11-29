@@ -3146,7 +3146,7 @@ public class BaritoneScreen extends Screen {
 		int x = contentX(), w = contentW(), y = TOP + 34 - pageScroll;
 		List<BaritoneJobs.Plan> plans = BaritoneJobs.plans();
 		context.drawText(textRenderer, plans.size() + (plans.size() == 1 ? " saved job" : " saved jobs"), x + 2, y, MUTED, false);
-		y += 76 + plans.size() * 22;
+		y += 36 + plans.size() * 22;
 		BaritoneJobs.Plan selected = BaritoneJobs.plan(selectedJobId);
 		if (selected == null) { context.drawText(textRenderer, "Choose a saved job to add and arrange its steps.", x + 4, y, MUTED, false); return; }
 		context.drawText(textRenderer, selected.name + " · " + selected.steps.size() + " steps", x + 4, y, TEXT, false); y += 14;
@@ -4462,7 +4462,7 @@ public class BaritoneScreen extends Screen {
 	public boolean testPress(String label) {
 		if (pressShown(label)) return true;
 		// On a page that scrolls, scroll to it as you would.
-		if (page == Page.ROAM || page == Page.TOOLS) {
+		if (page == Page.ROAM || page == Page.TOOLS || page == Page.JOBS) {
 			int was = pageScroll;
 			for (pageScroll = 0; pageScroll <= Math.max(0, pageHeight); pageScroll += 30) {
 				relayout();
