@@ -63,6 +63,7 @@ public class NaughtyOrNiceClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		INSTANCE = this;
 		NNConfig.load();
+		BaritoneJobs.load();
 		Safe.run("looking for a downloaded update", UpdateCheck::init);
 		Safe.run("adding the account switcher", Accounts::register);
 
@@ -107,6 +108,7 @@ public class NaughtyOrNiceClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
 			Safe.run("remembering the server", () -> ServerDetails.leave(ledger));
 			TrailFollow.stop(null);
+			BaritoneJobs.cancel();
 			ChunkAhead.reset();
 			HighwayRoam.stop(null);
 			SmartTravel.stop();
@@ -453,6 +455,7 @@ public class NaughtyOrNiceClient implements ClientModInitializer {
 			SmartTravel.stop();
 			HighwayRoam.stop(null);
 			TrailFollow.stop(null);
+			BaritoneJobs.cancel();
 			BaritoneBridge.run("stop");
 			if (BaritoneBridge.present()) client.inGameHud.setOverlayMessage(Text.literal(was ? "Stopped" : "Nothing to stop").formatted(Formatting.YELLOW), false);
 		}
@@ -469,6 +472,7 @@ public class NaughtyOrNiceClient implements ClientModInitializer {
 			SmartTravel.tick(client);
 			Safe.run("following old chunks", () -> TrailFollow.tick(client));
 			Safe.run("mining", () -> MineJob.tick(client));
+			Safe.run("Baritone jobs", () -> BaritoneJobs.tick(client));
 			if (NNConfig.on()) Safe.run("looking ahead for new chunks", () -> ChunkAhead.tick(client, ledger.chunkTrails));
 		}
 		// Off (the Mods panel's first switch): the keys above still work, nothing else runs.
